@@ -245,6 +245,17 @@ class WebPagesTest extends TestCase
         }
     }
 
+    public function test_the_menu_page_shows_the_tenant_link_above_the_menus(): void
+    {
+        $tenant = Tenant::factory()->withLink('https://example.test/secret', 'Commander un plateau')->create();
+        [, $child] = $this->createCategoryTree($tenant);
+        $this->createDish($child, '2026-03-02', 'Poulet rôti');
+
+        $this->get(route('menus', ['tenantSlug' => $tenant->slug, 'date' => '2026-03-02']))
+            ->assertOk()
+            ->assertSeeInOrder(['Commander un plateau', 'Poulet rôti']);
+    }
+
     public function test_the_menu_page_and_the_webex_message_hide_the_link_when_the_tenant_has_none(): void
     {
         $tenant = Tenant::factory()->create();

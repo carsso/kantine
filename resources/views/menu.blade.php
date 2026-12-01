@@ -24,6 +24,14 @@
             </a>
         </div>
     </div>
+    @if(isset($tenant->meta['link_url']))
+        <div class="text-center mb-4">
+            <a class="underline hover:text-indigo-600" target="_blank" href="{{ route('menus.link', ['tenantSlug' => $tenant->slug]) }}">
+                <i class="fa-solid fa-external-link"></i>
+                {{ $tenant->meta['link_name'] ?? 'Lien' }}
+            </a>
+        </div>
+    @endif
     @if(count($menus))
         <div class="grid xl:grid-cols-5 lg:grid-cols-3 md:grid-cols-2 sm:grid-cols-1 gap-4 mb-6">
             @foreach($menus as $menu)
@@ -43,14 +51,6 @@
             <p class="text-2xl text-gray-500">
                 <i>Aucun menu pour cette semaine</i>
             </p>
-        </div>
-    @endif
-    @if(isset($tenant->meta['link_url']))
-        <div class="text-center mb-6">
-            <a class="underline hover:text-indigo-600" target="_blank" href="{{ route('menus.link', ['tenantSlug' => $tenant->slug]) }}">
-                <i class="fa-solid fa-external-link"></i>
-                {{ $tenant->meta['link_name'] ?? 'Lien' }}
-            </a>
         </div>
     @endif
 </div>
