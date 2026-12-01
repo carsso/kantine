@@ -13,6 +13,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Sleep;
 
 class ProcessWebexMenuNotification implements ShouldBeUnique, ShouldQueue
 {
@@ -31,6 +32,11 @@ class ProcessWebexMenuNotification implements ShouldBeUnique, ShouldQueue
      * @var int
      */
     public $timeout = 300;
+
+    /**
+     * A menu message younger than this gets edited silently: the update reply would land right under it.
+     */
+    public const UPDATE_REPLY_MIN_AGE_MINUTES = 2;
 
     /**
      * Create a new job instance.
@@ -66,7 +72,7 @@ class ProcessWebexMenuNotification implements ShouldBeUnique, ShouldQueue
 
             return;
         }
-        $api = new WebexApi($this->tenant);
+        $api = app(WebexApi::class, ['tenant' => $this->tenant]);
         $date = Carbon::parse($this->date);
         $categories = DishCategory::where('tenant_id', $this->tenant->id)
             ->whereNull('parent_id')
@@ -79,7 +85,7 @@ class ProcessWebexMenuNotification implements ShouldBeUnique, ShouldQueue
         $html = view('webex.menu', ['tenant' => $this->tenant, 'menu' => $this->menu, 'date' => $date, 'categories' => $categories])->render();
         $this->logJob('Working on Webex room "'.$this->room['title'].'" '.$this->room['id']);
         $messages = $api->getMessages($this->room['id']);
-        sleep(1);
+        Sleep::for(1)->second();
         $this->logJob('Messages retrieved', 'info', ['messages' => $messages]);
         foreach ($messages['items'] as $message) {
             if ($message['personEmail'] !== $this->tenant->webex_bot_name) {
@@ -94,7 +100,7 @@ class ProcessWebexMenuNotification implements ShouldBeUnique, ShouldQueue
                     if (str_contains($e->getMessage(), 'Max allowed number of edits per activity reached')) {
                         $this->logJob($e->getMessage(), 'error');
                         $this->logJob('Max allowed number of edits per activity reached. Posting a new message instead.');
-                        sleep(2);
+                        Sleep::for(2)->seconds();
                         $api->postMessage($this->room['id'], $html);
 
                         return;
@@ -102,8 +108,13 @@ class ProcessWebexMenuNotification implements ShouldBeUnique, ShouldQueue
                         throw $e;
                     }
                 }
-                sleep(2);
+                Sleep::for(2)->seconds();
                 if (! $this->notifyUpdate) {
+                    return;
+                }
+                if (Carbon::parse($message['created'])->gt(now()->subMinutes(self::UPDATE_REPLY_MIN_AGE_MINUTES))) {
+                    $this->logJob('Message posted less than '.self::UPDATE_REPLY_MIN_AGE_MINUTES.' minutes ago, skipping the update reply');
+
                     return;
                 }
                 $html = 'Menu mis à jour à '.date('H\hi');
@@ -114,7 +125,7 @@ class ProcessWebexMenuNotification implements ShouldBeUnique, ShouldQueue
                 $this->logJob('Posting reply message in Webex room "'.$this->room['title'].'" '.$this->room['id']);
                 $this->logJob('Reply HTML content', 'info', ['html' => $html]);
                 $api->postMessage($this->room['id'], $html, $message['id']);
-                sleep(2);
+                Sleep::for(2)->seconds();
 
                 return;
             }
@@ -123,7 +134,7 @@ class ProcessWebexMenuNotification implements ShouldBeUnique, ShouldQueue
         $this->logJob('Posting message to Webex room "'.$this->room['title'].'" '.$this->room['id']);
         $this->logJob('HTML content', 'info', ['html' => $html]);
         $api->postMessage($this->room['id'], $html);
-        sleep(2);
+        Sleep::for(2)->seconds();
     }
 
     public function uniqueId(): string
