@@ -131,6 +131,15 @@ class ApiRestaurationClientTest extends TestCase
         $this->assertSame('Poulet rôti et frites', $menus[$this->day]['dishes']['mains']['pole-chaud']['plats'][0]['name']);
     }
 
+    public function test_it_trims_the_trailing_spaces_and_commas_of_the_name(): void
+    {
+        $this->fakeApi([$this->apiItem(['nom' => 'Risotto au butternut,', 'info1' => ' romarin et parmesan, '])]);
+
+        $menus = $this->client()->getMenus();
+
+        $this->assertSame('Risotto au butternut, romarin et parmesan', $menus[$this->day]['dishes']['mains']['pole-chaud']['plats'][0]['name']);
+    }
+
     public function test_it_maps_the_nutritional_flags_to_tags(): void
     {
         $this->fakeApi([$this->apiItem([

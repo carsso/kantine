@@ -476,7 +476,7 @@ class ApiRestaurationClient
         ]));
         $name = preg_replace('/\s+/', ' ', $name);
 
-        return preg_replace('/(\s*,)+/', ',', $name);
+        return trim(preg_replace('/(\s*,)+/', ',', $name), ' ,');
     }
 
     /**
