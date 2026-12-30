@@ -36,6 +36,28 @@ class KantineMcpServerTest extends TestCase
     }
 
     /**
+     * Send a JSON-RPC request as a client of the 2026-07-28 revision, which has no initialize handshake.
+     *
+     * @param  array<string, mixed>  $params
+     * @param  array<string, string>  $headers
+     */
+    protected function statelessMcp(Tenant $tenant, string $method, array $params = [], array $headers = []): TestResponse
+    {
+        return $this->postJson(route('mcp', ['tenantSlug' => $tenant->slug]), [
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'method' => $method,
+            'params' => [
+                ...$params,
+                '_meta' => [
+                    'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+                    'io.modelcontextprotocol/clientCapabilities' => (object) [],
+                ],
+            ],
+        ], ['MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => $method, ...$headers]);
+    }
+
+    /**
      * Call a tool and return its structured content, failing if the tool errored.
      *
      * @param  array<string, mixed>  $arguments
@@ -77,6 +99,24 @@ class KantineMcpServerTest extends TestCase
         $tools = collect($this->mcp($tenant, 'tools/list')->assertOk()->json('result.tools'));
         $this->assertEqualsCanonicalizing(['get-menus', 'search-dishes', 'list-events'], $tools->pluck('name')->all());
         $this->assertTrue($tools->every(fn (array $tool) => $tool['annotations']['readOnlyHint'] === true));
+    }
+
+    public function test_clients_speaking_the_stateless_protocol_revision_are_served(): void
+    {
+        $tenant = Tenant::factory()->create(['name' => 'Lille']);
+        [, $child] = $this->createCategoryTree($tenant);
+        $this->createDish($child, '2026-03-04', 'Poulet rôti');
+
+        $discover = $this->statelessMcp($tenant, 'server/discover')->assertOk();
+        $this->assertContains('2026-07-28', $discover->json('result.supportedVersions'));
+        $this->assertStringContainsString('Lille canteen', $discover->json('result.instructions'));
+
+        $menus = $this->statelessMcp($tenant, 'tools/call', ['name' => 'get-menus', 'arguments' => (object) []], ['Mcp-Name' => 'get-menus'])
+            ->assertOk();
+        $this->assertSame('Poulet rôti', $menus->json('result.structuredContent.days.0.dishes.0.name'));
+
+        $this->statelessMcp($tenant, 'tools/call', ['name' => 'get-menus', 'arguments' => (object) []], ['Mcp-Name' => 'list-events'])
+            ->assertBadRequest();
     }
 
     public function test_unknown_and_inactive_canteens_have_no_server(): void
