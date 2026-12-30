@@ -204,4 +204,26 @@ class AdminMenuFormTest extends TestCase
         $this->post(route('admin.menu.update', ['tenantSlug' => $this->tenant->slug]), [])
             ->assertSessionHasErrors(['date', 'dishes']);
     }
+
+    public function test_saving_the_menu_survives_a_broadcast_failure(): void
+    {
+        Event::listen(MenuUpdatedEvent::class, fn () => throw new \RuntimeException('Reverb injoignable'));
+        $this->actingAsTenantAdmin();
+
+        $this->post(route('admin.menu.update', ['tenantSlug' => $this->tenant->slug]), $this->formPayload(['Poulet rôti']))
+            ->assertSessionHas('flash_success', 'Menus mis à jour');
+
+        $this->assertDatabaseHas('dishes', ['name' => 'Poulet rôti']);
+    }
+
+    public function test_the_admin_menu_page_opens_on_the_next_served_week(): void
+    {
+        $this->actingAsTenantAdmin();
+        $day = now()->addWeekdays(8);
+        $this->createDish($this->category, $day->format('Y-m-d'), 'Poulet rôti');
+
+        $this->get(route('admin.menu', ['tenantSlug' => $this->tenant->slug]))
+            ->assertOk()
+            ->assertViewHas('week', $day->startOfWeek()->format('Y-m-d'));
+    }
 }

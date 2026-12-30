@@ -162,4 +162,17 @@ class ModelsTest extends TestCase
         $this->assertArrayNotHasKey('password', $array);
         $this->assertArrayNotHasKey('remember_token', $array);
     }
+
+    public function test_a_category_an_information_and_an_event_link_back_to_their_tenant(): void
+    {
+        $tenant = Tenant::factory()->create();
+        [$category] = $this->createCategoryTree($tenant);
+        $information = Information::factory()->create(['tenant_id' => $tenant->id, 'date' => '2026-03-02']);
+        $event = $tenant->calendarEvents()->create(['label' => 'Fête', 'style' => 'halloween', 'starts_on' => '2026-03-02', 'ends_on' => '2026-03-02']);
+
+        foreach ([$category, $information, $event] as $model) {
+            $this->assertTrue($model->fresh()->tenant->is($tenant), $model::class);
+        }
+        $this->assertSame('2026-03-02', $information->date_carbon->format('Y-m-d'));
+    }
 }

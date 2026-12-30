@@ -341,4 +341,9 @@ class AdminThemesTest extends TestCase
         $this->delete(route('admin.themes.events.destroy', $params));
         Event::assertDispatchedTimes(DashboardRefreshEvent::class, 4);
     }
+
+    public function test_a_change_of_the_calendar_today_reaches_every_screen(): void
+    {
+        $this->assertSame(['public'], array_map(fn ($channel) => $channel->name, (new DashboardRefreshEvent)->broadcastOn()));
+    }
 }

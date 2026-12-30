@@ -332,4 +332,14 @@ class ApiAdminMenuTest extends TestCase
 
         $this->assertDatabaseCount('informations', 0);
     }
+
+    public function test_updating_the_menu_survives_a_broadcast_failure(): void
+    {
+        Event::listen(MenuUpdatedEvent::class, fn () => throw new \RuntimeException('Reverb injoignable'));
+        $this->actingAsTenantAdmin();
+
+        $this->postJson($this->menuUrl(), $this->payload([['name' => 'Poulet rôti']]))->assertOk();
+
+        $this->assertDatabaseHas('dishes', ['name' => 'Poulet rôti']);
+    }
 }

@@ -132,4 +132,19 @@ class ParticleThemesTest extends TestCase
             $this->assertStringContainsString("viewBox=\"0 0 {$width} {$height}\"", file_get_contents("{$directory}/{$name}.svg"), "Icon {$name} has the wrong size");
         }
     }
+
+    public function test_a_theme_cannot_use_an_icon_that_is_not_bundled(): void
+    {
+        $this->expectExceptionMessage('Unknown icon licorne');
+
+        (new \ReflectionMethod(ParticleThemes::class, 'glyphs'))->invoke(null, 'licorne');
+    }
+
+    public function test_the_opacity_of_an_image_makes_up_for_being_applied_twice(): void
+    {
+        $imageOpacity = new \ReflectionMethod(ParticleThemes::class, 'imageOpacity');
+
+        $this->assertSame(['value' => 0.5], $imageOpacity->invoke(null, 0.25, null));
+        $this->assertSame(['value' => ['min' => 0.1, 'max' => 0.5]], $imageOpacity->invoke(null, ['min' => 0.01, 'max' => 0.25], null));
+    }
 }

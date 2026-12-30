@@ -532,6 +532,40 @@ class ApiRestaurationClientTest extends TestCase
         $this->assertSame([], $diff);
     }
 
+    public function test_compare_menus_ignores_the_order_of_the_dishes(): void
+    {
+        $this->createDish($this->plats, $this->day, 'Saumon');
+        $this->createDish($this->plats, $this->day, 'Poulet rôti');
+        $this->createDish($this->plats, $this->day, 'Couscous');
+
+        $diff = $this->client()->compareMenus([
+            $this->day => ['dishes' => ['mains' => ['pole-chaud' => ['plats' => [
+                ['name' => 'Poulet rôti', 'tags' => []],
+                ['name' => 'Couscous', 'tags' => []],
+                ['name' => 'Saumon', 'tags' => []],
+            ]]]]],
+        ]);
+
+        $this->assertSame([], $diff);
+    }
+
+    public function test_the_static_dishes_of_the_tenant_are_added_to_every_date(): void
+    {
+        $static = ['bar' => ['desserts' => [['name' => 'Yaourt', 'tags' => []]]]];
+        $this->tenant->update(['meta' => [...$this->tenant->meta, 'api_static_dishes' => ['desserts' => $static]]]);
+        $this->fakeApi([
+            $this->apiItem(),
+            $this->apiItem(['date' => now()->addDays(2)->format('d/m/Y'), 'dateUs' => now()->addDays(2)->format('Ymd')]),
+        ]);
+
+        $menus = $this->client()->getMenus();
+
+        $this->assertCount(2, $menus);
+        foreach ($menus as $menu) {
+            $this->assertSame($static, $menu['dishes']['desserts']);
+        }
+    }
+
     public function test_compare_menus_flags_a_dish_only_present_in_the_api(): void
     {
         $diff = $this->client()->compareMenus([

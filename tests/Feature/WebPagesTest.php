@@ -375,4 +375,13 @@ class WebPagesTest extends TestCase
         $this->get(route('dashboard', ['tenantSlug' => $tenant->slug, 'date' => '2026-03-03']))->assertOk()->assertSee('Aucun menu pour ce jour');
         $this->get(route('dashboard', ['tenantSlug' => $tenant->slug, 'date' => '2026-03-02']))->assertOk()->assertDontSee('Aucun menu pour ce jour');
     }
+
+    public function test_the_webex_preview_falls_back_to_the_next_served_day(): void
+    {
+        $tenant = Tenant::factory()->create();
+        [, $child] = $this->createCategoryTree($tenant);
+        $this->createDish($child, now()->addWeekdays(8)->format('Y-m-d'), 'Poulet rôti');
+
+        $this->get(route('notifications.webex', ['tenantSlug' => $tenant->slug, 'date' => 'bientot']))->assertOk()->assertSee('Poulet rôti', false);
+    }
 }

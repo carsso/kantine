@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\ProcessWebexMenuNotification;
+use App\Models\SuccessfulJob;
 use App\Models\Tenant;
 use App\Services\DayService;
 use Carbon\CarbonInterface;
@@ -172,5 +173,31 @@ class ProcessWebexMenuNotificationTest extends TestCase
             'text' => 'Menu du lundi 2 mars 2026 '.route('menus', ['tenantSlug' => $this->tenant->slug, 'date' => '2026-03-02']),
             'created' => $createdAt->copy()->utc()->format('Y-m-d\TH:i:s.v\Z'),
         ];
+    }
+
+    public function test_it_skips_a_day_without_a_menu(): void
+    {
+        $this->fakeWebex([]);
+
+        $job = new ProcessWebexMenuNotification($this->tenant, ['id' => 'room', 'title' => 'Cantine', 'isReadOnly' => false], [], '2026-03-02');
+        $job->handleLoggedJob();
+
+        $this->assertSame([], $this->requests);
+        $this->assertSame('No menu for date 2026-03-02, skipping', $job->jobLogs[0]['message']);
+    }
+
+    public function test_it_runs_through_the_queue_and_is_recorded(): void
+    {
+        $this->fakeWebex([
+            $this->webexResponse(['items' => []]),
+            $this->webexResponse(['id' => 'menu-message']),
+        ]);
+        $menu = app(DayService::class)->getDay($this->tenant, '2026-03-02');
+
+        ProcessWebexMenuNotification::dispatch($this->tenant, ['id' => 'room', 'title' => 'Cantine', 'isReadOnly' => false], $menu, '2026-03-02')->onConnection('database');
+        $this->artisan('queue:work', ['connection' => 'database', '--once' => true]);
+
+        $this->assertSame(['GET', 'POST'], $this->methods());
+        $this->assertSame(ProcessWebexMenuNotification::class, SuccessfulJob::sole()->payload['displayName']);
     }
 }
