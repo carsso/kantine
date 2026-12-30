@@ -62,9 +62,4 @@ class ApiController extends Controller
 
         return $menuSearchService->events($request->route('tenant'), $validated['start_date'] ?? null, $validated['end_date'] ?? null);
     }
-
-    public function user(Request $request)
-    {
-        return response()->json($request->user());
-    }
 }

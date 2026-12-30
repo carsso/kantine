@@ -4,7 +4,6 @@ namespace App\Providers;
 
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Blade;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class ViewServiceProvider extends ServiceProvider
@@ -27,14 +26,6 @@ class ViewServiceProvider extends ServiceProvider
     public function boot()
     {
         Paginator::useBootstrap();
-
-        Blade::if('route', function ($routeName, $routeParams = null) {
-            if ($routeParams) {
-                return Route::is($routeName) && Route::current()->parameters() == $routeParams;
-            }
-
-            return Route::is($routeName);
-        });
 
         Blade::directive('spaceless', function () {
             return '<?php ob_start(); ?>';

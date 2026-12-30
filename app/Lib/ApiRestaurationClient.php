@@ -81,69 +81,65 @@ class ApiRestaurationClient
         $currentMenus = [];
         foreach ($apiMenus as $date => $apiMenu) {
             $currentMenu = app(DayService::class)->getDay($this->tenant, $date);
-            if (! $currentMenu) {
-                $currentMenus[$date] = $apiMenu;
-            } else {
-                foreach ($apiMenu['dishes'] as $dishType => $rootCategories) {
-                    foreach ($rootCategories as $rootCategorySlug => $subCategories) {
-                        foreach ($subCategories as $subCategorySlug => $dishes) {
-                            $apiDishes = $dishes;
-                            $currentDishes = isset($currentMenu['dishes'][$dishType][$rootCategorySlug][$subCategorySlug]) ? $currentMenu['dishes'][$dishType][$rootCategorySlug][$subCategorySlug]->toArray() : [];
-                            $apiDishes = array_unique($apiDishes, SORT_REGULAR);
-                            usort($apiDishes, function ($a, $b) {
-                                if ($a['name'] !== $b['name']) {
-                                    return strcmp($a['name'], $b['name']);
-                                }
+            foreach ($apiMenu['dishes'] as $dishType => $rootCategories) {
+                foreach ($rootCategories as $rootCategorySlug => $subCategories) {
+                    foreach ($subCategories as $subCategorySlug => $dishes) {
+                        $apiDishes = $dishes;
+                        $currentDishes = isset($currentMenu['dishes'][$dishType][$rootCategorySlug][$subCategorySlug]) ? $currentMenu['dishes'][$dishType][$rootCategorySlug][$subCategorySlug]->toArray() : [];
+                        $apiDishes = array_unique($apiDishes, SORT_REGULAR);
+                        usort($apiDishes, function ($a, $b) {
+                            if ($a['name'] !== $b['name']) {
+                                return strcmp($a['name'], $b['name']);
+                            }
 
-                                return strcmp(implode(',', $a['tags']), implode(',', $b['tags']));
-                            });
-                            usort($currentDishes, function ($a, $b) {
-                                if ($a['name'] !== $b['name']) {
-                                    return strcmp($a['name'], $b['name']);
-                                }
+                            return strcmp(implode(',', $a['tags']), implode(',', $b['tags']));
+                        });
+                        usort($currentDishes, function ($a, $b) {
+                            if ($a['name'] !== $b['name']) {
+                                return strcmp($a['name'], $b['name']);
+                            }
 
-                                return strcmp(implode(',', $a['tags']), implode(',', $b['tags']));
-                            });
-                            foreach ($apiDishes as $dishIdx => $apiDish) {
-                                $currentDish = $currentDishes[$dishIdx] ?? null;
-                                if (! $currentDish || ! $this->isSameDish($currentDish, $apiDish)) {
-                                    $apiDish['_inconsistency_from'] = 'API';
-                                    $apiDish['_inconsistency_other'] = $currentDish;
-                                    $currentMenus[$date]['dishes'][$dishType][$rootCategorySlug][$subCategorySlug][$dishIdx] = $apiDish;
-                                    $this->log('['.$date.'] Inconsistance API trouvée pour '.$dishType.' '.$rootCategorySlug.' '.$subCategorySlug.' : '.$apiDish['name'], 'info', $apiDish);
-                                }
+                            return strcmp(implode(',', $a['tags']), implode(',', $b['tags']));
+                        });
+                        foreach ($apiDishes as $dishIdx => $apiDish) {
+                            $currentDish = $currentDishes[$dishIdx] ?? null;
+                            if (! $currentDish || ! $this->isSameDish($currentDish, $apiDish)) {
+                                $apiDish['_inconsistency_from'] = 'API';
+                                $apiDish['_inconsistency_other'] = $currentDish;
+                                $currentMenus[$date]['dishes'][$dishType][$rootCategorySlug][$subCategorySlug][$dishIdx] = $apiDish;
+                                $this->log('['.$date.'] Inconsistance API trouvée pour '.$dishType.' '.$rootCategorySlug.' '.$subCategorySlug.' : '.$apiDish['name'], 'info', $apiDish);
                             }
                         }
                     }
                 }
-                foreach ($currentMenu['dishes'] as $dishType => $rootCategories) {
-                    foreach ($rootCategories as $rootCategorySlug => $subCategories) {
-                        foreach ($subCategories as $subCategorySlug => $dishes) {
-                            $currentDishes = $dishes->toArray() ?? [];
-                            $apiDishes = $apiMenu['dishes'][$dishType][$rootCategorySlug][$subCategorySlug] ?? [];
-                            $apiDishes = array_unique($apiDishes, SORT_REGULAR);
-                            usort($currentDishes, function ($a, $b) {
-                                if ($a['name'] !== $b['name']) {
-                                    return strcmp($a['name'], $b['name']);
-                                }
+            }
+            foreach ($currentMenu['dishes'] as $dishType => $rootCategories) {
+                foreach ($rootCategories as $rootCategorySlug => $subCategories) {
+                    foreach ($subCategories as $subCategorySlug => $dishes) {
+                        $currentDishes = $dishes->toArray() ?? [];
+                        $apiDishes = $apiMenu['dishes'][$dishType][$rootCategorySlug][$subCategorySlug] ?? [];
+                        $apiDishes = array_unique($apiDishes, SORT_REGULAR);
+                        usort($currentDishes, function ($a, $b) {
+                            if ($a['name'] !== $b['name']) {
+                                return strcmp($a['name'], $b['name']);
+                            }
 
-                                return strcmp(implode(',', $a['tags']), implode(',', $b['tags']));
-                            });
-                            usort($apiDishes, function ($a, $b) {
-                                if ($a['name'] !== $b['name']) {
-                                    return strcmp($a['name'], $b['name']);
-                                }
+                            return strcmp(implode(',', $a['tags']), implode(',', $b['tags']));
+                        });
+                        usort($apiDishes, function ($a, $b) {
+                            if ($a['name'] !== $b['name']) {
+                                return strcmp($a['name'], $b['name']);
+                            }
 
-                                return strcmp(implode(',', $a['tags']), implode(',', $b['tags']));
-                            });
-                            foreach ($currentDishes as $dishIdx => $currentDish) {
-                                $apiDish = $apiDishes[$dishIdx] ?? null;
-                                if (! $apiDish || ! $this->isSameDish($currentDish, $apiDish)) {
-                                    $currentDish['_inconsistency_from'] = 'DB';
-                                    $currentDish['_inconsistency_other'] = $apiDish;
-                                    $currentMenus[$date]['dishes'][$dishType][$rootCategorySlug][$subCategorySlug][$dishIdx] = $currentDish;
-                                    $this->log('['.$date.'] Inconsistance DB trouvée pour '.$dishType.' '.$rootCategorySlug.' '.$subCategorySlug.' : '.$currentDish['name'], 'info', $currentDish);
-                                }
+                            return strcmp(implode(',', $a['tags']), implode(',', $b['tags']));
+                        });
+                        foreach ($currentDishes as $dishIdx => $currentDish) {
+                            $apiDish = $apiDishes[$dishIdx] ?? null;
+                            if (! $apiDish || ! $this->isSameDish($currentDish, $apiDish)) {
+                                $currentDish['_inconsistency_from'] = 'DB';
+                                $currentDish['_inconsistency_other'] = $apiDish;
+                                $currentMenus[$date]['dishes'][$dishType][$rootCategorySlug][$subCategorySlug][$dishIdx] = $currentDish;
+                                $this->log('['.$date.'] Inconsistance DB trouvée pour '.$dishType.' '.$rootCategorySlug.' '.$subCategorySlug.' : '.$currentDish['name'], 'info', $currentDish);
                             }
                         }
                     }
@@ -224,9 +220,6 @@ class ApiRestaurationClient
                     foreach ($subCategories as $subCategorySlug => $dishes) {
                         $fullSlug = $dishType.'.'.$rootCategorySlug.'.'.$subCategorySlug;
                         foreach ($dishes as $dish) {
-                            if (! isset($categorySlugToId[$fullSlug])) {
-                                throw new \Exception('Catégorie invalide : '.$fullSlug);
-                            }
                             $dishAttributes = [
                                 'date' => $date,
                                 'dishes_category_id' => $categorySlugToId[$fullSlug],
