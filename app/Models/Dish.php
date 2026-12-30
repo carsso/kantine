@@ -216,4 +216,22 @@ class Dish extends Model
     {
         return $this->belongsTo(Tenant::class);
     }
+
+    public function isBurger(): bool
+    {
+        return $this->countsForSpecialDay() && str_contains(strtolower($this->name), 'burger');
+    }
+
+    public function hasFries(): bool
+    {
+        return $this->countsForSpecialDay() && str_contains(strtolower($this->name), 'frites');
+    }
+
+    /**
+     * Sandwiches, for instance, are ignored: a "pain burger" does not make a burgers day.
+     */
+    public function countsForSpecialDay(): bool
+    {
+        return ! ($this->category->meta['ignore_special_day'] ?? false);
+    }
 }

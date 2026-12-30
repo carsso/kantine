@@ -114,7 +114,7 @@ class DayService
      */
     public static function isFriesDay(Collection $dishes): bool
     {
-        return $dishes->contains(fn (Dish $dish): bool => self::countsForSpecialDay($dish) && str_contains(strtolower($dish->name), 'frites'));
+        return $dishes->contains(fn (Dish $dish): bool => $dish->hasFries());
     }
 
     /**
@@ -122,11 +122,6 @@ class DayService
      */
     public static function isBurgersDay(Collection $dishes): bool
     {
-        return $dishes->contains(fn (Dish $dish): bool => self::countsForSpecialDay($dish) && str_contains(strtolower($dish->name), 'burger'));
-    }
-
-    private static function countsForSpecialDay(Dish $dish): bool
-    {
-        return ! ($dish->category->meta['ignore_special_day'] ?? false);
+        return $dishes->contains(fn (Dish $dish): bool => $dish->isBurger());
     }
 }

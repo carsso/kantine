@@ -36,8 +36,8 @@
                                 </div>
                             @endif
                         </div>
-                        <div class="basis-5/6 pl-8 border-l-4 @if($menu) {{ $menu['is_fries_day'] ? 'border-[#ED733D]' : ($menu['information'] && $menu['information']['event_name'] ? 'border-[#FFD124]' : 'border-[#147DE8]') }} @else border-white @endif">
-                            @if($menu)
+                        <div class="basis-5/6 pl-8 border-l-4 @if($menu['dishes']->isNotEmpty()) {{ $menu['is_fries_day'] ? 'border-[#ED733D]' : ($menu['information'] && $menu['information']['event_name'] ? 'border-[#FFD124]' : 'border-[#147DE8]') }} @else border-white @endif">
+                            @if($menu['dishes']->isNotEmpty())
                                 <div class="flex flex-row place-content-center">
                                     @foreach([0, 1] as $colidx)
                                         <div class="basis-1/2 px-4 flex flex-col place-content-center">
@@ -80,6 +80,12 @@
                                                                                 <span class="font-bold text-[3.25rem] mb-2 text-[{{ $rootCategory->color }}]">
                                                                                     <i class="fa-thin {{ $rootCategory->icon }}"></i> {{ $rootCategory->name }} :
                                                                                 </span>
+                                                                                @if($dish->isBurger())
+                                                                                    <i class="fa-solid fa-burger-cheese"></i>
+                                                                                @endif
+                                                                                @if($dish->hasFries())
+                                                                                    <i class="fa-solid fa-french-fries"></i>
+                                                                                @endif
                                                                                 {{ $dish['name'] }}
                                                                                 @php
                                                                                     $dishTags = \App\Models\Dish::getTagsLabel($dish['tags']);
@@ -105,10 +111,11 @@
                                                                         @foreach($dishes as $dish)
                                                                             <div>
                                                                                 -
-                                                                                @if($dish['name'] == 'Frites')
-                                                                                    <i class="fa-solid fa-french-fries"></i>
-                                                                                @elseif($dish['name'] == 'Frites')
+                                                                                @if($dish->isBurger())
                                                                                     <i class="fa-solid fa-burger-cheese"></i>
+                                                                                @endif
+                                                                                @if($dish->hasFries())
+                                                                                    <i class="fa-solid fa-french-fries"></i>
                                                                                 @endif
                                                                                 {{ $dish['name'] }}
                                                                                 @php
@@ -142,7 +149,7 @@
                                     @endforeach
                                 </div>
                             @else
-                                <h1 class="text-4xl mt-14 text-[#147DE8]">
+                                <h1 class="text-4xl font-extralight italic">
                                     Aucun menu pour ce jour
                                 </h1>
                             @endif
