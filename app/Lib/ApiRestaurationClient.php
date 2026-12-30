@@ -251,7 +251,7 @@ class ApiRestaurationClient
                 try {
                     MenuUpdatedEvent::dispatch($menu);
                 } catch (\Exception $e) {
-                    $this->log('Erreur lors de la mise à jour du menu', 'error', $e);
+                    $this->log('Erreur lors de la mise à jour du menu', 'error', ['error' => $e->getMessage()]);
                 }
             }
         }

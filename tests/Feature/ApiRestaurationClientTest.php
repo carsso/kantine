@@ -695,4 +695,20 @@ class ApiRestaurationClientTest extends TestCase
         $this->assertSame([], $this->client()->compareMenus($menu(['vegetarian'])));
         $this->assertNotSame([], $this->client()->compareMenus($menu(['organic'])));
     }
+
+    public function test_update_menus_survives_a_broadcast_failure(): void
+    {
+        Event::listen(MenuUpdatedEvent::class, fn () => throw new \RuntimeException('Reverb injoignable'));
+        $logs = [];
+        $client = new ApiRestaurationClient($this->tenant->fresh(), function (string $message, string $level, array $data) use (&$logs) {
+            $logs[] = [$message, $level, $data];
+        });
+        $menu = fn (string $name) => ['dishes' => ['mains' => ['pole-chaud' => ['plats' => [['name' => $name, 'tags' => []]]]]]];
+
+        $client->updateMenus([$this->day => $menu('Poulet rôti'), now()->addDays(2)->format('Y-m-d') => $menu('Saumon')]);
+
+        $this->assertDatabaseHas('dishes', ['name' => 'Poulet rôti']);
+        $this->assertDatabaseHas('dishes', ['name' => 'Saumon']);
+        $this->assertSame(['Erreur lors de la mise à jour du menu', 'error', ['error' => 'Reverb injoignable']], $logs[0]);
+    }
 }

@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Events\MenuUpdatedEvent;
 use App\Jobs\UpdateMenusFromApiJob;
 use App\Models\DishCategory;
 use App\Models\FailedJob;
 use App\Models\Job;
 use App\Models\SuccessfulJob;
 use App\Models\Tenant;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\BuildsMenus;
 use Tests\TestCase;
@@ -38,17 +40,7 @@ class JobLoggingTest extends TestCase
             ->create(['name' => 'Garnitures', 'type' => 'mains']);
     }
 
-    private function runThroughTheQueue(): void
-    {
-        UpdateMenusFromApiJob::dispatch($this->tenant)->onConnection('database');
-        $this->assertSame(1, Job::count());
-
-        $this->artisan('queue:work', ['connection' => 'database', '--once' => true]);
-
-        $this->assertSame(0, Job::count());
-    }
-
-    public function test_a_job_that_changed_something_is_recorded_as_successful(): void
+    private function fakeApiDish(): void
     {
         Http::fake([self::API_URL => Http::response([[
             'periode' => 'midi',
@@ -68,6 +60,21 @@ class JobLoggingTest extends TestCase
             'peche' => 'FALSE',
             'france' => 'FALSE',
         ]])]);
+    }
+
+    private function runThroughTheQueue(): void
+    {
+        UpdateMenusFromApiJob::dispatch($this->tenant)->onConnection('database');
+        $this->assertSame(1, Job::count());
+
+        $this->artisan('queue:work', ['connection' => 'database', '--once' => true]);
+
+        $this->assertSame(0, Job::count());
+    }
+
+    public function test_a_job_that_changed_something_is_recorded_as_successful(): void
+    {
+        $this->fakeApiDish();
 
         $this->runThroughTheQueue();
 
@@ -99,5 +106,17 @@ class JobLoggingTest extends TestCase
         $this->assertStringContainsString('Erreur lors de la récupération du menu', $job->exception);
         $this->assertSame('error', collect($job->logs)->last()['level']);
         $this->assertSame(0, SuccessfulJob::count());
+    }
+
+    public function test_a_broadcast_failure_does_not_fail_the_job(): void
+    {
+        Event::listen(MenuUpdatedEvent::class, fn () => throw new \RuntimeException('Reverb injoignable'));
+        $this->fakeApiDish();
+
+        $this->runThroughTheQueue();
+
+        $this->assertDatabaseHas('dishes', ['name' => 'Poulet rôti']);
+        $this->assertSame(0, FailedJob::count());
+        $this->assertContains('Erreur lors de la mise à jour du menu', array_column(SuccessfulJob::sole()->result, 'message'));
     }
 }
