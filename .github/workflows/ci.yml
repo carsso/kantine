@@ -40,6 +40,9 @@ jobs:
         env:
           NPM_FONTAWESOME_AUTH_TOKEN: ${{ secrets.NPM_FONTAWESOME_AUTH_TOKEN }}
 
+      - name: Run the JavaScript tests
+        run: npm test
+
       - name: npm run build
         run: npm run build
 
