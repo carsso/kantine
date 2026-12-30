@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 8.4 is what developers run, 8.5 is what production runs.
-        php: ['8.4', '8.5']
+        # 8.4 is what developers run, 8.5 is what production runs, 8.6 comes next.
+        php: ['8.4', '8.5', '8.6']
     steps:
       - uses: actions/checkout@v6
 
