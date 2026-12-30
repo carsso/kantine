@@ -296,4 +296,28 @@ class WebPagesTest extends TestCase
         $this->get(route('admin'))->assertRedirect(route('login'));
         $this->get(route('admin.jobs'))->assertRedirect(route('login'));
     }
+
+    public function test_the_pages_open_on_the_next_served_day(): void
+    {
+        // The notifications page only shows its preview when the bot is configured
+        config(['services.webex.bearer_token' => 'token']);
+        $tenant = Tenant::factory()->create();
+        [, $child] = $this->createCategoryTree($tenant);
+        // The controller reads the real clock, so stay clear of today, on a day the week view shows
+        $day = now()->addWeekdays(8)->format('Y-m-d');
+        $this->createDish($child, $day, 'Poulet rôti');
+
+        foreach (['tenant.home', 'dashboard', 'notifications'] as $routeName) {
+            $this->get(route($routeName, ['tenantSlug' => $tenant->slug]))->assertOk()->assertSee('Poulet rôti', false);
+        }
+    }
+
+    public function test_the_dashboard_tells_how_far_the_day_is(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $dashboard = fn (string $date) => $this->get(route('dashboard', ['tenantSlug' => $tenant->slug, 'date' => $date]))->assertOk();
+
+        $dashboard(date('Y-m-d'))->assertViewHas('diff', '');
+        $dashboard(date('Y-m-d', strtotime('+3 days')))->assertViewHas('diff', 'dans 3 jours');
+    }
 }

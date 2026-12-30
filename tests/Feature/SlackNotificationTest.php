@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Jobs\UpdateMenusFromApiJob;
 use App\Models\Tenant;
 use App\Services\SlackNotificationService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class SlackNotificationTest extends TestCase
@@ -126,5 +128,29 @@ class SlackNotificationTest extends TestCase
         $service->notifyJobSuccess('uuid-6', $this->jobPayload(), '2026-08-21 10:00:00');
 
         Http::assertNothingSent();
+    }
+
+    public function test_an_unreachable_webhook_is_logged_and_does_not_fail(): void
+    {
+        Http::fake(fn () => throw new ConnectionException('timeout'));
+        Log::spy();
+        $this->enable();
+
+        app(SlackNotificationService::class)->notifyJobFailed('uuid-5', $this->jobPayload(), 'RuntimeException: boom', '2026-08-21 10:00:00');
+        app(SlackNotificationService::class)->notifyJobSuccess('uuid-6', $this->jobPayload(), '2026-08-21 10:00:00');
+
+        Log::shouldHaveReceived('error')->twice();
+    }
+
+    public function test_a_failure_names_the_tenant_of_the_job(): void
+    {
+        Http::fake();
+        $this->enable();
+        $tenant = Tenant::factory()->create(['name' => 'Lille']);
+        $payload = ['displayName' => UpdateMenusFromApiJob::class, 'data' => ['command' => serialize(new UpdateMenusFromApiJob($tenant))]];
+
+        app(SlackNotificationService::class)->notifyJobFailed('uuid-7', $payload, 'RuntimeException: boom', '2026-08-21 10:00:00');
+
+        Http::assertSent(fn (Request $request) => str_contains($request['text'], 'Lille (ID: '.$tenant->id.')'));
     }
 }

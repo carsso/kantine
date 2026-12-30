@@ -5,6 +5,7 @@ namespace App\Libraries;
 use App\Exceptions\WebexRateLimitException;
 use App\Models\Tenant;
 use GuzzleHttp\Client as GuzzleClient;
+use Illuminate\Support\Sleep;
 
 class WebexApi
 {
@@ -132,7 +133,7 @@ class WebexApi
             }
 
             $delay = $this->calculateDelay($e->getRetryAfterSeconds(), $attempt);
-            sleep($delay);
+            Sleep::for($delay)->seconds();
 
             return $this->executeWithRetry($request, $attempt + 1);
         }

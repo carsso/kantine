@@ -300,7 +300,7 @@ class AdminController extends Controller
         if (! $tenant->webex_bearer_token) {
             throw new HttpException(403, 'Webex configuration not found for tenant', null, []);
         }
-        $api = new WebexApi($tenant);
+        $api = app(WebexApi::class, ['tenant' => $tenant]);
         $rooms = [];
         $webexRooms = $api->getRooms();
         foreach ($webexRooms['items'] as $room) {

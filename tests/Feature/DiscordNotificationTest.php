@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\UpdateMenusFromApiJob;
+use App\Models\Tenant;
 use App\Services\DiscordNotificationService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class DiscordNotificationTest extends TestCase
@@ -99,5 +103,42 @@ class DiscordNotificationTest extends TestCase
         $service->notifyJobSuccess('uuid-4', $this->jobPayload(), '2026-08-21 10:00:00');
 
         Http::assertNothingSent();
+    }
+
+    public function test_it_resolves_the_tenant_name_from_the_serialized_command(): void
+    {
+        Http::fake();
+        $this->enable();
+        $tenant = Tenant::factory()->create(['name' => 'Lille']);
+        $payload = ['displayName' => UpdateMenusFromApiJob::class, 'data' => ['command' => serialize(new UpdateMenusFromApiJob($tenant))]];
+
+        app(DiscordNotificationService::class)->notifyJobFailed('uuid-3', $payload, 'RuntimeException: boom', '2026-08-21 10:00:00');
+        app(DiscordNotificationService::class)->notifyJobSuccess('uuid-4', $payload, '2026-08-21 10:00:00');
+
+        Http::assertSentCount(2);
+        foreach (Http::recorded() as [$request]) {
+            $this->assertStringContainsString('Lille (ID: '.$tenant->id.')', $request['content']);
+        }
+    }
+
+    public function test_an_unreachable_webhook_is_logged_and_does_not_fail(): void
+    {
+        Http::fake(fn () => throw new ConnectionException('timeout'));
+        Log::spy();
+        $this->enable();
+
+        app(DiscordNotificationService::class)->notifyJobFailed('uuid-5', $this->jobPayload(), 'RuntimeException: boom', '2026-08-21 10:00:00');
+        app(DiscordNotificationService::class)->notifyJobSuccess('uuid-6', $this->jobPayload(), '2026-08-21 10:00:00');
+
+        Log::shouldHaveReceived('error')->twice();
+    }
+
+    private function enable(): void
+    {
+        config([
+            'services.discord.notifications_enabled' => true,
+            'services.discord.webhook_url_failed' => self::FAILED_WEBHOOK,
+            'services.discord.webhook_url_success' => self::SUCCESS_WEBHOOK,
+        ]);
     }
 }

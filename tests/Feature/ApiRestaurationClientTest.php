@@ -663,4 +663,36 @@ class ApiRestaurationClientTest extends TestCase
         $this->assertSame(['organic'], Dish::where('name', 'Poulet rôti')->first()->tags);
         $this->assertSame(['celery'], Dish::where('name', 'Poulet rôti')->first()->allergens);
     }
+
+    public function test_recurring_accompaniments_are_added_to_every_date(): void
+    {
+        $dayAfter = now()->addDays(2)->format('Y-m-d');
+        $this->fakeApi([
+            $this->apiItem(['date' => 'TRUE', 'accompagnement' => 'TRUE', 'nom' => 'Frites']),
+            $this->apiItem(['date' => 'TRUE', 'accompagnement' => 'TRUE', 'nom' => 'Riz']),
+            $this->apiItem(),
+            $this->apiItem(['dateUs' => str_replace('-', '', $dayAfter)]),
+        ]);
+
+        $menus = $this->client()->getMenus();
+
+        $this->assertSame([$this->day, $dayAfter], array_keys($menus));
+        foreach ($menus as $menu) {
+            $this->assertSame(['Frites', 'Riz'], array_column($menu['dishes']['mains']['pole-chaud']['garnitures'], 'name'));
+            $this->assertCount(1, $menu['dishes']['mains']['pole-chaud']['plats']);
+        }
+    }
+
+    public function test_compare_menus_matches_the_same_dish_served_with_different_tags(): void
+    {
+        $this->createDish($this->plats, $this->day, 'Pizza', ['vegetarian']);
+        $this->createDish($this->plats, $this->day, 'Pizza', ['halal']);
+        $menu = fn (array $secondTags): array => [$this->day => ['dishes' => ['mains' => ['pole-chaud' => ['plats' => [
+            ['name' => 'Pizza', 'tags' => ['halal'], 'allergens' => []],
+            ['name' => 'Pizza', 'tags' => $secondTags, 'allergens' => []],
+        ]]]]]];
+
+        $this->assertSame([], $this->client()->compareMenus($menu(['vegetarian'])));
+        $this->assertNotSame([], $this->client()->compareMenus($menu(['organic'])));
+    }
 }

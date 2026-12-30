@@ -48,7 +48,7 @@ class WebexNotificationService
             return $result;
         }
 
-        $api = new WebexApi($tenant);
+        $api = app(WebexApi::class, ['tenant' => $tenant]);
         $rooms = $api->getRooms();
 
         foreach ($rooms['items'] as $room) {
