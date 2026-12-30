@@ -15,9 +15,9 @@ class Kernel extends ConsoleKernel
         $schedule->command('kantine:notify-webex')
             ->weekdays()->at('9:30');
 
-        $schedule->command('kantine:refresh-dashboard')
-            ->dailyAt('00:30')
-            ->dailyAt('15:30');
+        foreach (['00:30', '15:30'] as $time) {
+            $schedule->command('kantine:refresh-dashboard')->dailyAt($time);
+        }
 
         $schedule->command('kantine:update-menus-from-api')
             ->everyTenMinutes();
