@@ -36,19 +36,13 @@ class WebexNotificationService
 
         $menu = $this->dayService->getDay($tenant, $date);
 
-        if (! $menu) {
-            $result['message'] = 'No menu for date '.$date.' for tenant '.$tenant->name;
-
-            return $result;
-        }
-
         if (! $menu['dishes'] || count($menu['dishes']) == 0) {
             $result['message'] = 'No dishes for date '.$date.' for tenant '.$tenant->name;
 
             return $result;
         }
 
-        $api = new WebexApi($tenant);
+        $api = app(WebexApi::class, ['tenant' => $tenant]);
         $rooms = $api->getRooms();
 
         foreach ($rooms['items'] as $room) {

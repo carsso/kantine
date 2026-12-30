@@ -85,7 +85,6 @@
 </template>
 
 <script>
-import { reduce } from 'lodash';
 import vSelect from 'vue-select';
 
 export default {

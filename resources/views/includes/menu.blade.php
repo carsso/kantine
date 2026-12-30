@@ -40,6 +40,10 @@
         </p>
     @endif
 
+    @if($menu['dishes']->isEmpty())
+        <p class="mt-2 text-gray-500 dark:text-gray-400 italic">Aucun menu pour ce jour</p>
+    @endif
+
     @foreach($categories as $type => $rootCategories)
         @foreach($rootCategories as $rootCategory)
             @php
@@ -63,10 +67,11 @@
                         @foreach($dishes as $dish)
                             <div class="leading-snug ml-4">
                                 -
-                                @if($dish['name'] == 'Frites')
-                                    <i class="fa-solid fa-french-fries"></i>
-                                @elseif($dish['name'] == 'Frites')
+                                @if($dish->isBurger())
                                     <i class="fa-solid fa-burger-cheese"></i>
+                                @endif
+                                @if($dish->hasFries())
+                                    <i class="fa-solid fa-french-fries"></i>
                                 @endif
                                 {{ $dish['name'] }}
                                 @php

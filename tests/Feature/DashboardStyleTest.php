@@ -261,4 +261,13 @@ class DashboardStyleTest extends TestCase
     {
         $this->assertNull(DashboardStyle::resolve('disco', null, Carbon::parse('2026-10-29')));
     }
+
+    public function test_a_range_of_a_single_day_is_written_as_one_date(): void
+    {
+        $day = Carbon::parse('2026-03-02')->toImmutable();
+
+        $this->assertSame('lundi 2 mars', DashboardStyle::formatRange($day, $day));
+        $this->assertSame('du 2 au 4 mars', DashboardStyle::formatRange($day, $day->addDays(2)));
+        $this->assertSame('du 2 mars au 1er avril', DashboardStyle::formatRange($day, $day->addDays(30)));
+    }
 }

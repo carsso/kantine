@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Events\MenuUpdatedEvent;
 use App\Jobs\UpdateMenusFromApiJob;
+use App\Models\Dish;
 use App\Models\DishCategory;
 use App\Models\Tenant;
 use App\Services\WebexNotificationService;
@@ -233,5 +234,40 @@ class UpdateMenusFromApiJobTest extends TestCase
     public function test_the_job_is_unique_per_tenant(): void
     {
         $this->assertSame((string) $this->tenant->id, (string) (new UpdateMenusFromApiJob($this->tenant))->uniqueId());
+    }
+
+    public function test_it_does_not_notify_webex_after_half_past_one(): void
+    {
+        Carbon::setTestNow(Carbon::parse($this->today.' 13:45:00'));
+        Http::fake([self::API_URL => Http::response([$this->apiItem()])]);
+
+        $webexService = $this->mock(WebexNotificationService::class);
+        $webexService->shouldNotReceive('sendMenuNotifications');
+
+        (new UpdateMenusFromApiJob($this->tenant))->handleLoggedJob($webexService);
+
+        $this->assertDatabaseHas('dishes', ['name' => 'Poulet rôti']);
+    }
+
+    public function test_it_records_a_failed_webex_notification_without_failing(): void
+    {
+        Http::fake([self::API_URL => Http::response([$this->apiItem()])]);
+
+        $webexService = $this->mock(WebexNotificationService::class);
+        $webexService->shouldReceive('sendMenuNotifications')->once()->andReturn(['success' => false, 'message' => 'pas de token']);
+
+        $job = new UpdateMenusFromApiJob($this->tenant);
+        $job->handleLoggedJob($webexService);
+
+        $this->assertContains('Failed to request Webex notifications: pas de token', array_column($job->jobLogs, 'message'));
+    }
+
+    public function test_it_fails_when_the_stored_menus_still_differ_from_the_api(): void
+    {
+        Dish::saving(fn (Dish $dish) => $dish->name .= ' (altéré)');
+        Http::fake([self::API_URL => Http::response([$this->apiItem()])]);
+
+        $this->expectExceptionMessage('After updating menus, we still have differences');
+        (new UpdateMenusFromApiJob($this->tenant))->handleLoggedJob($this->silentWebexService());
     }
 }

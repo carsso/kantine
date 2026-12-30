@@ -136,4 +136,23 @@ class JobEventListenersTest extends TestCase
 
         $this->assertSame(1, SuccessfulJob::where('uuid', 'uuid-duplicate')->count());
     }
+
+    public function test_a_duplicate_failed_uuid_does_not_bubble_up(): void
+    {
+        $dispatch = fn () => JobFailed::dispatch(
+            'uuid-duplicate',
+            'database',
+            'default',
+            self::PAYLOAD,
+            [],
+            'RuntimeException: boom',
+            '2026-08-21 09:59:00',
+            '2026-08-21 10:00:00'
+        );
+
+        $dispatch();
+        $dispatch();
+
+        $this->assertSame(1, FailedJob::where('uuid', 'uuid-duplicate')->count());
+    }
 }

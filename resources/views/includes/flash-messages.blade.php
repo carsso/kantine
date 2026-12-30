@@ -22,11 +22,6 @@
     <div class="rounded-md bg-red-100 dark:bg-red-800 p-4 mb-4">
         <div class="text-sm font-medium text-red-800 dark:text-red-50">
             {{ session($name . 'error') }}
-
-            @if(session($name . 'error_exception'))
-                <br>
-                {{ session($name . 'error_exception') }}
-            @endif
         </div>
     </div>
 @endif

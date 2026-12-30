@@ -97,74 +97,70 @@ class AdminController extends Controller
     {
         $tenant = $request->route('tenant');
         $validated = $request->validated();
-        if ($validated['date'] && count($validated['date']) > 0) {
-            $date = array_values($validated['date'])[0];
-            $ucfirst = function ($s) {
-                return mb_strtoupper(mb_substr($s, 0, 1)).mb_substr($s, 1);
-            };
-            foreach ($validated['dishes'] as $date => $categories) {
-                foreach ($categories as $categoryId => $dishes) {
-                    $validated['dishes'][$date][$categoryId] = array_map($ucfirst, $dishes);
-                    $validated['dishes'][$date][$categoryId] = array_filter($validated['dishes'][$date][$categoryId]);
+        $date = array_values($validated['date'])[0];
+        $ucfirst = function ($s) {
+            return mb_strtoupper(mb_substr($s, 0, 1)).mb_substr($s, 1);
+        };
+        foreach ($validated['dishes'] as $date => $categories) {
+            foreach ($categories as $categoryId => $dishes) {
+                $validated['dishes'][$date][$categoryId] = array_map($ucfirst, $dishes);
+                $validated['dishes'][$date][$categoryId] = array_filter($validated['dishes'][$date][$categoryId]);
+            }
+        }
+        foreach ($validated['dishes'] as $date => $categories) {
+            $dishIds = [];
+            foreach ($categories as $categoryId => $dishes) {
+                foreach ($dishes as $idx => $dish) {
+                    $tags = $validated['dishes_tags'][$date][$categoryId][$idx] ?? '';
+                    $tags = $tags ? explode(',', $tags) : [];
+                    $allergens = $validated['dishes_allergens'][$date][$categoryId][$idx] ?? '';
+                    $allergens = Dish::normalizeAllergens($allergens ? explode(',', $allergens) : []);
+                    $dish = Dish::firstOrCreate([
+                        'date' => $date,
+                        'dishes_category_id' => $categoryId,
+                        'name' => $dish,
+                        'tenant_id' => $tenant->id,
+                        'tags' => $tags,
+                    ]);
+                    $dish->tags = $tags;
+                    $dish->allergens = $allergens;
+                    $dish->save();
+                    $dishIds[] = $dish->id;
                 }
             }
-            foreach ($validated['dishes'] as $date => $categories) {
-                $dishIds = [];
-                foreach ($categories as $categoryId => $dishes) {
-                    foreach ($dishes as $idx => $dish) {
-                        $tags = $validated['dishes_tags'][$date][$categoryId][$idx] ?? '';
-                        $tags = $tags ? explode(',', $tags) : [];
-                        $allergens = $validated['dishes_allergens'][$date][$categoryId][$idx] ?? '';
-                        $allergens = Dish::normalizeAllergens($allergens ? explode(',', $allergens) : []);
-                        $dish = Dish::firstOrCreate([
-                            'date' => $date,
-                            'dishes_category_id' => $categoryId,
-                            'name' => $dish,
-                            'tenant_id' => $tenant->id,
-                            'tags' => $tags,
-                        ]);
-                        $dish->tags = $tags;
-                        $dish->allergens = $allergens;
-                        $dish->save();
-                        $dishIds[] = $dish->id;
-                    }
-                }
-                Dish::where('tenant_id', $tenant->id)
-                    ->where('date', $date)
-                    ->whereNotIn('id', $dishIds)
-                    ->delete();
-            }
-            $fields = ['event_name', 'information', 'style'];
-            foreach ($fields as $field) {
-                if (isset($validated[$field])) {
-                    foreach ($validated[$field] as $date => $value) {
-                        $information = Information::firstOrCreate([
-                            'date' => $date,
-                            'tenant_id' => $tenant->id,
-                        ]);
-                        $information->$field = $value;
-                        $information->save();
-                    }
+            Dish::where('tenant_id', $tenant->id)
+                ->where('date', $date)
+                ->whereNotIn('id', $dishIds)
+                ->delete();
+        }
+        $fields = ['event_name', 'information', 'style'];
+        foreach ($fields as $field) {
+            if (isset($validated[$field])) {
+                foreach ($validated[$field] as $date => $value) {
+                    $information = Information::firstOrCreate([
+                        'date' => $date,
+                        'tenant_id' => $tenant->id,
+                    ]);
+                    $information->$field = $value;
+                    $information->save();
                 }
             }
-            foreach ($validated['date'] as $date) {
-                $menu = $dayService->getDay($tenant, $date);
-                if ($menu) {
-                    try {
-                        MenuUpdatedEvent::dispatch($menu);
-                    } catch (\Exception $e) {
-                        Log::error($e);
-                    }
+        }
+        foreach ($validated['date'] as $date) {
+            $menu = $dayService->getDay($tenant, $date);
+            if ($menu) {
+                try {
+                    MenuUpdatedEvent::dispatch($menu);
+                } catch (\Exception $e) {
+                    Log::error($e);
                 }
             }
-
-            return $this->redirectWithSuccess(
-                'Menus mis à jour',
-                redirect()->route('admin.menu', ['tenantSlug' => $tenant->slug, 'date' => $date])
-            );
         }
 
-        return $this->backWithError('Rien à mettre à jour');
+        return $this->redirectWithSuccess(
+            'Menus mis à jour',
+            redirect()->route('admin.menu', ['tenantSlug' => $tenant->slug, 'date' => $date])
+        );
     }
 
     public function themes(Request $request)
@@ -300,7 +296,7 @@ class AdminController extends Controller
         if (! $tenant->webex_bearer_token) {
             throw new HttpException(403, 'Webex configuration not found for tenant', null, []);
         }
-        $api = new WebexApi($tenant);
+        $api = app(WebexApi::class, ['tenant' => $tenant]);
         $rooms = [];
         $webexRooms = $api->getRooms();
         foreach ($webexRooms['items'] as $room) {

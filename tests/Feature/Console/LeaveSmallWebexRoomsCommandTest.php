@@ -2,24 +2,15 @@
 
 namespace Tests\Feature\Console;
 
-use App\Libraries\WebexApi;
-use App\Libraries\WebexApiClient;
 use App\Models\Tenant;
-use GuzzleHttp\Client as GuzzleClient;
-use GuzzleHttp\Handler\MockHandler;
-use GuzzleHttp\HandlerStack;
-use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Sleep;
-use Psr\Http\Message\RequestInterface;
+use Tests\Concerns\FakesWebex;
 use Tests\TestCase;
 
 class LeaveSmallWebexRoomsCommandTest extends TestCase
 {
-    /**
-     * @var array<int, array{request: RequestInterface}>
-     */
-    private array $requests = [];
+    use FakesWebex;
 
     protected function setUp(): void
     {
@@ -101,6 +92,54 @@ class LeaveSmallWebexRoomsCommandTest extends TestCase
         $this->assertSame(['GET', 'GET', 'DELETE'], $this->methods());
     }
 
+    public function test_it_still_leaves_when_the_farewell_cannot_be_posted(): void
+    {
+        $this->fakeWebex([
+            $this->webexResponse(['items' => [['id' => 'small', 'title' => 'Petite équipe', 'isReadOnly' => false]]]),
+            $this->webexResponse(['items' => $this->memberships(2)]),
+            new Response(403),
+            new Response(204),
+        ]);
+
+        $this->artisan('kantine:webex-small-rooms', ['--leave' => true])
+            ->expectsOutputToContain('Could not post the farewell message in "Petite équipe"')
+            ->expectsOutputToContain('Left room "Petite équipe"')
+            ->assertExitCode(0);
+    }
+
+    public function test_a_room_that_cannot_be_left_does_not_stop_the_others(): void
+    {
+        $this->fakeWebex([
+            $this->webexResponse(['items' => [
+                ['id' => 'first', 'title' => 'Première', 'isReadOnly' => true],
+                ['id' => 'second', 'title' => 'Seconde', 'isReadOnly' => true],
+            ]]),
+            $this->webexResponse(['items' => $this->memberships(1)]),
+            $this->webexResponse(['items' => $this->memberships(1)]),
+            new Response(403),
+            new Response(204),
+        ]);
+
+        $this->artisan('kantine:webex-small-rooms', ['--leave' => true])
+            ->expectsOutputToContain('Could not leave room "Première"')
+            ->expectsOutputToContain('Left room "Seconde"')
+            ->assertExitCode(0);
+    }
+
+    public function test_it_skips_a_room_without_the_membership_of_the_bot(): void
+    {
+        $this->fakeWebex([
+            $this->webexResponse(['items' => [['id' => 'small', 'title' => 'Petite équipe', 'isReadOnly' => false]]]),
+            $this->webexResponse(['items' => array_slice($this->memberships(2), 1)]),
+        ]);
+
+        $this->artisan('kantine:webex-small-rooms', ['--leave' => true])
+            ->expectsOutputToContain('Bot membership not found in room "Petite équipe"')
+            ->assertExitCode(0);
+
+        $this->assertSame(['GET', 'GET'], $this->methods());
+    }
+
     public function test_it_can_leave_a_single_room(): void
     {
         $this->fakeWebex([
@@ -152,30 +191,6 @@ class LeaveSmallWebexRoomsCommandTest extends TestCase
     }
 
     /**
-     * @param  array<int, Response>  $responses
-     */
-    private function fakeWebex(array $responses): void
-    {
-        $stack = HandlerStack::create(new MockHandler($responses));
-        $stack->push(Middleware::history($this->requests));
-
-        $this->app->bind(WebexApi::class, function ($app, array $parameters) use ($stack) {
-            $api = new WebexApi($parameters['tenant']);
-            $api->client = new WebexApiClient(new GuzzleClient(['handler' => $stack]), 'webex-token');
-
-            return $api;
-        });
-    }
-
-    /**
-     * @param  array<string, mixed>  $body
-     */
-    private function webexResponse(array $body): Response
-    {
-        return new Response(200, ['Content-Type' => 'application/json'], json_encode($body));
-    }
-
-    /**
      * Memberships of the given number of people, plus the tenant's bot.
      *
      * @return array<int, array{id: string, personEmail: string}>
@@ -188,13 +203,5 @@ class LeaveSmallWebexRoomsCommandTest extends TestCase
         }
 
         return $memberships;
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function methods(): array
-    {
-        return array_map(fn (array $entry) => $entry['request']->getMethod(), $this->requests);
     }
 }

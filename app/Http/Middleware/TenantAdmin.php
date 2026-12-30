@@ -16,13 +16,6 @@ class TenantAdmin
      */
     public function handle(Request $request, Closure $next)
     {
-        // If user is not authenticated, try Sanctum
-        if (! Auth::check()) {
-            app('auth:sanctum')->handle($request, function ($request) {
-                return $request;
-            });
-        }
-
         $user = Auth::user();
         $tenant = $request->route('tenant');
 
@@ -30,7 +23,7 @@ class TenantAdmin
             return response()->json(['error' => 'Non autorisé'], 403);
         }
 
-        if (! $user->hasPermissionTo('tenant-admin-'.$tenant->slug)) {
+        if (! $user->checkPermissionTo('tenant-admin-'.$tenant->slug)) {
             return response()->json(['error' => 'Non autorisé'], 403);
         }
 

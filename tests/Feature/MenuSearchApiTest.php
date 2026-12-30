@@ -104,4 +104,17 @@ class MenuSearchApiTest extends TestCase
         $this->getJson(route('api.menus', ['tenantSlug' => $tenant->slug]))->assertNotFound();
         $this->getJson(route('api.events', ['tenantSlug' => $tenant->slug]))->assertNotFound();
     }
+
+    public function test_the_dishes_endpoint_searches_between_two_dates(): void
+    {
+        $tenant = Tenant::factory()->create();
+        [, $child] = $this->createCategoryTree($tenant);
+        $this->createDish($child, '2026-03-02', 'Couscous');
+        $this->createDish($child, '2026-03-09', 'Couscous');
+
+        $this->getJson(route('api.dishes', ['tenantSlug' => $tenant->slug, 'query' => 'couscous', 'start_date' => '2026-03-03', 'end_date' => '2026-03-10']))
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('results.0.date', '2026-03-09');
+    }
 }

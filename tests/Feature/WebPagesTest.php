@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\DashboardStyleMode;
 use App\Lib\ParticleThemes;
 use App\Models\CalendarEvent;
+use App\Models\DishCategory;
 use App\Models\Information;
 use App\Models\Tenant;
 use Tests\Concerns\BuildsMenus;
@@ -295,5 +296,92 @@ class WebPagesTest extends TestCase
     {
         $this->get(route('admin'))->assertRedirect(route('login'));
         $this->get(route('admin.jobs'))->assertRedirect(route('login'));
+    }
+
+    public function test_the_pages_open_on_the_next_served_day(): void
+    {
+        // The notifications page only shows its preview when the bot is configured
+        config(['services.webex.bearer_token' => 'token']);
+        $tenant = Tenant::factory()->create();
+        [, $child] = $this->createCategoryTree($tenant);
+        // The controller reads the real clock, so stay clear of today, on a day the week view shows
+        $day = now()->addWeekdays(8)->format('Y-m-d');
+        $this->createDish($child, $day, 'Poulet rôti');
+
+        foreach (['tenant.home', 'dashboard', 'notifications'] as $routeName) {
+            $this->get(route($routeName, ['tenantSlug' => $tenant->slug]))->assertOk()->assertSee('Poulet rôti', false);
+        }
+    }
+
+    public function test_the_dashboard_tells_how_far_the_day_is(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $dashboard = fn (string $date) => $this->get(route('dashboard', ['tenantSlug' => $tenant->slug, 'date' => $date]))->assertOk();
+
+        $dashboard(date('Y-m-d'))->assertViewHas('diff', '');
+        $dashboard(date('Y-m-d', strtotime('+3 days')))->assertViewHas('diff', 'dans 3 jours');
+    }
+
+    public function test_every_page_marks_the_burgers_and_the_fries(): void
+    {
+        $tenant = Tenant::factory()->create();
+        [$parent, $plats] = $this->createCategoryTree($tenant);
+        $sandwiches = DishCategory::factory()->childOf($parent)->create(['name' => 'Sandwich', 'type' => 'mains', 'meta' => ['ignore_special_day' => true]]);
+        $this->createDish($plats, '2026-03-02', 'Le burger de poulet halal au Maroilles, frites');
+        $this->createDish($plats, '2026-03-02', 'Carbonnade flamande, frites');
+        $this->createDish($plats, '2026-03-02', 'Saumon');
+        $this->createDish($sandwiches, '2026-03-03', 'Le bagnat : Pain burger sésame, thon');
+
+        // What stands between the dash of the list and the name of the dish
+        $icons = function (string $routeName, string $date, string $dish) use ($tenant): string {
+            $content = $this->get(route($routeName, ['tenantSlug' => $tenant->slug, 'date' => $date]))->assertOk()->getContent();
+            $this->assertSame(1, preg_match('/-\s+((?:(?:<i class="[^"]*"><\/i>|🍔|🍟)\s*)*)'.$dish.'/u', $content, $matches), $routeName.' '.$dish);
+
+            return str_replace(['<i class="fa-solid fa-burger-cheese"></i>', '<i class="fa-solid fa-french-fries"></i>', ' ', "\n"], ['🍔', '🍟', '', ''], $matches[1]);
+        };
+
+        foreach (['menus', 'dashboard', 'notifications.webex'] as $routeName) {
+            $this->assertSame('🍔🍟', $icons($routeName, '2026-03-02', 'Le burger de poulet'), $routeName);
+            $this->assertSame('🍟', $icons($routeName, '2026-03-02', 'Carbonnade'), $routeName);
+            $this->assertSame('', $icons($routeName, '2026-03-02', 'Saumon'), $routeName);
+        }
+        // A sandwich alone in its category has no list on the dashboard
+        foreach (['menus', 'notifications.webex'] as $routeName) {
+            $this->assertSame('', $icons($routeName, '2026-03-03', 'Le bagnat'), $routeName);
+        }
+    }
+
+    public function test_the_only_burger_of_a_category_is_marked_on_the_dashboard(): void
+    {
+        $tenant = Tenant::factory()->create();
+        [, $plats] = $this->createCategoryTree($tenant, 'mains', 'Plats', 'Plats');
+        $this->createDish($plats, '2026-03-02', 'Fish burger');
+
+        $content = $this->get(route('dashboard', ['tenantSlug' => $tenant->slug, 'date' => '2026-03-02']))->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/fa-burger-cheese"><\/i>\s*Fish burger/', $content);
+    }
+
+    public function test_a_day_without_dishes_says_so_and_keeps_its_information(): void
+    {
+        $tenant = Tenant::factory()->create();
+        [, $plats] = $this->createCategoryTree($tenant);
+        $this->createDish($plats, '2026-03-02', 'Saumon');
+        Information::factory()->create(['tenant_id' => $tenant->id, 'date' => '2026-03-03', 'information' => 'Cantine fermée']);
+
+        $week = $this->get(route('menus', ['tenantSlug' => $tenant->slug, 'date' => '2026-03-02']))->assertOk()->assertSee('Cantine fermée');
+        $this->assertSame(4, substr_count($week->getContent(), 'Aucun menu pour ce jour'));
+
+        $this->get(route('dashboard', ['tenantSlug' => $tenant->slug, 'date' => '2026-03-03']))->assertOk()->assertSee('Aucun menu pour ce jour');
+        $this->get(route('dashboard', ['tenantSlug' => $tenant->slug, 'date' => '2026-03-02']))->assertOk()->assertDontSee('Aucun menu pour ce jour');
+    }
+
+    public function test_the_webex_preview_falls_back_to_the_next_served_day(): void
+    {
+        $tenant = Tenant::factory()->create();
+        [, $child] = $this->createCategoryTree($tenant);
+        $this->createDish($child, now()->addWeekdays(8)->format('Y-m-d'), 'Poulet rôti');
+
+        $this->get(route('notifications.webex', ['tenantSlug' => $tenant->slug, 'date' => 'bientot']))->assertOk()->assertSee('Poulet rôti', false);
     }
 }

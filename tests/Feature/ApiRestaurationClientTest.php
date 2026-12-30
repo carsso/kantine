@@ -532,6 +532,40 @@ class ApiRestaurationClientTest extends TestCase
         $this->assertSame([], $diff);
     }
 
+    public function test_compare_menus_ignores_the_order_of_the_dishes(): void
+    {
+        $this->createDish($this->plats, $this->day, 'Saumon');
+        $this->createDish($this->plats, $this->day, 'Poulet rôti');
+        $this->createDish($this->plats, $this->day, 'Couscous');
+
+        $diff = $this->client()->compareMenus([
+            $this->day => ['dishes' => ['mains' => ['pole-chaud' => ['plats' => [
+                ['name' => 'Poulet rôti', 'tags' => []],
+                ['name' => 'Couscous', 'tags' => []],
+                ['name' => 'Saumon', 'tags' => []],
+            ]]]]],
+        ]);
+
+        $this->assertSame([], $diff);
+    }
+
+    public function test_the_static_dishes_of_the_tenant_are_added_to_every_date(): void
+    {
+        $static = ['bar' => ['desserts' => [['name' => 'Yaourt', 'tags' => []]]]];
+        $this->tenant->update(['meta' => [...$this->tenant->meta, 'api_static_dishes' => ['desserts' => $static]]]);
+        $this->fakeApi([
+            $this->apiItem(),
+            $this->apiItem(['date' => now()->addDays(2)->format('d/m/Y'), 'dateUs' => now()->addDays(2)->format('Ymd')]),
+        ]);
+
+        $menus = $this->client()->getMenus();
+
+        $this->assertCount(2, $menus);
+        foreach ($menus as $menu) {
+            $this->assertSame($static, $menu['dishes']['desserts']);
+        }
+    }
+
     public function test_compare_menus_flags_a_dish_only_present_in_the_api(): void
     {
         $diff = $this->client()->compareMenus([
@@ -662,5 +696,53 @@ class ApiRestaurationClientTest extends TestCase
         $this->assertSame([], $client->compareMenus($menus));
         $this->assertSame(['organic'], Dish::where('name', 'Poulet rôti')->first()->tags);
         $this->assertSame(['celery'], Dish::where('name', 'Poulet rôti')->first()->allergens);
+    }
+
+    public function test_recurring_accompaniments_are_added_to_every_date(): void
+    {
+        $dayAfter = now()->addDays(2)->format('Y-m-d');
+        $this->fakeApi([
+            $this->apiItem(['date' => 'TRUE', 'accompagnement' => 'TRUE', 'nom' => 'Frites']),
+            $this->apiItem(['date' => 'TRUE', 'accompagnement' => 'TRUE', 'nom' => 'Riz']),
+            $this->apiItem(),
+            $this->apiItem(['dateUs' => str_replace('-', '', $dayAfter)]),
+        ]);
+
+        $menus = $this->client()->getMenus();
+
+        $this->assertSame([$this->day, $dayAfter], array_keys($menus));
+        foreach ($menus as $menu) {
+            $this->assertSame(['Frites', 'Riz'], array_column($menu['dishes']['mains']['pole-chaud']['garnitures'], 'name'));
+            $this->assertCount(1, $menu['dishes']['mains']['pole-chaud']['plats']);
+        }
+    }
+
+    public function test_compare_menus_matches_the_same_dish_served_with_different_tags(): void
+    {
+        $this->createDish($this->plats, $this->day, 'Pizza', ['vegetarian']);
+        $this->createDish($this->plats, $this->day, 'Pizza', ['halal']);
+        $menu = fn (array $secondTags): array => [$this->day => ['dishes' => ['mains' => ['pole-chaud' => ['plats' => [
+            ['name' => 'Pizza', 'tags' => ['halal'], 'allergens' => []],
+            ['name' => 'Pizza', 'tags' => $secondTags, 'allergens' => []],
+        ]]]]]];
+
+        $this->assertSame([], $this->client()->compareMenus($menu(['vegetarian'])));
+        $this->assertNotSame([], $this->client()->compareMenus($menu(['organic'])));
+    }
+
+    public function test_update_menus_survives_a_broadcast_failure(): void
+    {
+        Event::listen(MenuUpdatedEvent::class, fn () => throw new \RuntimeException('Reverb injoignable'));
+        $logs = [];
+        $client = new ApiRestaurationClient($this->tenant->fresh(), function (string $message, string $level, array $data) use (&$logs) {
+            $logs[] = [$message, $level, $data];
+        });
+        $menu = fn (string $name) => ['dishes' => ['mains' => ['pole-chaud' => ['plats' => [['name' => $name, 'tags' => []]]]]]];
+
+        $client->updateMenus([$this->day => $menu('Poulet rôti'), now()->addDays(2)->format('Y-m-d') => $menu('Saumon')]);
+
+        $this->assertDatabaseHas('dishes', ['name' => 'Poulet rôti']);
+        $this->assertDatabaseHas('dishes', ['name' => 'Saumon']);
+        $this->assertSame(['Erreur lors de la mise à jour du menu', 'error', ['error' => 'Reverb injoignable']], $logs[0]);
     }
 }

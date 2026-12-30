@@ -310,4 +310,40 @@ class AdminThemesTest extends TestCase
 
         $this->assertSame(DashboardStyleMode::Automatic, $this->tenant->fresh()->dashboard_style_mode);
     }
+
+    public function test_the_dashboards_refresh_when_an_event_covers_today(): void
+    {
+        $this->actingAsTenantAdmin();
+        Event::fake([DashboardRefreshEvent::class]);
+        $payload = fn (int $startOffset, int $endOffset): array => [
+            'label' => 'Semaine du goût',
+            'style' => 'world_cup',
+            'starts_on' => now()->addDays($startOffset)->format('Y-m-d'),
+            'ends_on' => now()->addDays($endOffset)->format('Y-m-d'),
+        ];
+        $store = route('admin.themes.events.store', ['tenantSlug' => $this->tenant->slug]);
+
+        $this->post($store, $payload(5, 6))->assertSessionHasNoErrors();
+        Event::assertNotDispatched(DashboardRefreshEvent::class);
+
+        $this->post($store, $payload(0, 0))->assertSessionHasNoErrors();
+        Event::assertDispatchedTimes(DashboardRefreshEvent::class, 1);
+
+        $event = CalendarEvent::where('ends_on', '<=', now()->addDay())->sole();
+        $params = ['tenantSlug' => $this->tenant->slug, 'calendarEvent' => $event->id];
+
+        // Moving the event away from today, then back
+        $this->put(route('admin.themes.events.update', $params), $payload(5, 6))->assertSessionHasNoErrors();
+        Event::assertDispatchedTimes(DashboardRefreshEvent::class, 2);
+        $this->put(route('admin.themes.events.update', $params), $payload(-1, 1))->assertSessionHasNoErrors();
+        Event::assertDispatchedTimes(DashboardRefreshEvent::class, 3);
+
+        $this->delete(route('admin.themes.events.destroy', $params));
+        Event::assertDispatchedTimes(DashboardRefreshEvent::class, 4);
+    }
+
+    public function test_a_change_of_the_calendar_today_reaches_every_screen(): void
+    {
+        $this->assertSame(['public'], array_map(fn ($channel) => $channel->name, (new DashboardRefreshEvent)->broadcastOn()));
+    }
 }

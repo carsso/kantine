@@ -15,7 +15,7 @@ jobs:
     uses: ./.github/workflows/quality.yml
 
   frontend:
-    name: Front-end build
+    name: Front-end build and browser tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -40,5 +40,39 @@ jobs:
         env:
           NPM_FONTAWESOME_AUTH_TOKEN: ${{ secrets.NPM_FONTAWESOME_AUTH_TOKEN }}
 
+      - name: Run the JavaScript tests
+        run: npm test
+
       - name: npm run build
         run: npm run build
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, curl, dom, fileinfo, gd, intl, mbstring, pcntl, pdo_sqlite, sqlite3, xml, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache composer packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/composer/files
+          key: ${{ runner.os }}-php8.5-composer-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-php8.5-composer-
+
+      - name: Install PHP dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      # Chrome and chromedriver come with the runner image
+      - name: Run the browser tests
+        run: vendor/bin/phpunit -c phpunit.dusk.xml
+
+      - name: Keep the screenshots of the failures
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-tests
+          path: tests/Browser/screenshots
+          if-no-files-found: ignore

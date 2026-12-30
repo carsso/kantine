@@ -46,10 +46,11 @@
                         @foreach($dishes as $dish)
                             <span>
                                 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;-
-                                @if($dish['name'] == 'Frites')
-                                    🍟
-                                @elseif($dish['name'] == 'Burger')
+                                @if($dish->isBurger())
                                     🍔
+                                @endif
+                                @if($dish->hasFries())
+                                    🍟
                                 @endif
                                 {{ $dish['name'] }}
                                 @php
