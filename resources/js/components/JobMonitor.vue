@@ -48,12 +48,12 @@
                   <div class="relative">
                     <div class="flex justify-between items-center mb-2">
                       <div class="text-xs font-medium text-gray-500 dark:text-gray-400">Payload:</div>
-                      <button @click="togglePayload(job.id)" class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs">
-                        <i :class="expandedPayloads[job.id] ? 'fas fa-chevron-up' : 'fas fa-chevron-down'" class="mr-1"></i>
-                        {{ expandedPayloads[job.id] ? 'Réduire' : 'Déployer' }}
+                      <button @click="togglePayload(`pending-${job.id}`)" class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs">
+                        <i :class="expandedPayloads[`pending-${job.id}`] ? 'fas fa-chevron-up' : 'fas fa-chevron-down'" class="mr-1"></i>
+                        {{ expandedPayloads[`pending-${job.id}`] ? 'Réduire' : 'Déployer' }}
                       </button>
                     </div>
-                    <div v-if="!expandedPayloads[job.id]" class="text-xs">
+                    <div v-if="!expandedPayloads[`pending-${job.id}`]" class="text-xs">
                       {{ truncatePayload(job.payload) }}
                     </div>
                     <div v-else class="text-xs">
@@ -82,7 +82,7 @@
               </tr>
             </thead>
             <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-              <tr v-for="job in recentJobs" :key="job.id" :class="job.failed_at ? 'bg-red-50 dark:bg-red-900/20' : 'bg-green-50 dark:bg-green-900/20'">
+              <tr v-for="job in recentJobs" :key="job.key" :class="job.failed_at ? 'bg-red-50 dark:bg-red-900/20' : 'bg-green-50 dark:bg-green-900/20'">
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">{{ formatDate(job.failed_at || job.finished_at) }}</td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                   <div>{{ getDisplayName(job.payload) }}</div>
@@ -94,12 +94,12 @@
                     <div class="relative">
                       <div class="flex justify-between items-center mb-2">
                         <div class="text-xs font-medium text-gray-500 dark:text-gray-400">Payload:</div>
-                        <button @click="togglePayload(job.id)" class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs">
-                          <i :class="expandedPayloads[job.id] ? 'fas fa-chevron-up' : 'fas fa-chevron-down'" class="mr-1"></i>
-                          {{ expandedPayloads[job.id] ? 'Réduire' : 'Déployer' }}
+                        <button @click="togglePayload(job.key)" class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs">
+                          <i :class="expandedPayloads[job.key] ? 'fas fa-chevron-up' : 'fas fa-chevron-down'" class="mr-1"></i>
+                          {{ expandedPayloads[job.key] ? 'Réduire' : 'Déployer' }}
                         </button>
                       </div>
-                      <div v-if="!expandedPayloads[job.id]" class="text-xs">
+                      <div v-if="!expandedPayloads[job.key]" class="text-xs">
                         {{ truncatePayload(job.payload) }}
                       </div>
                       <div v-else class="text-xs">
@@ -111,17 +111,17 @@
                     <div class="relative">
                       <div class="flex justify-between items-center mb-2">
                         <div class="text-xs font-medium text-gray-500 dark:text-gray-400">Statut:</div>
-                        <button v-if="job.failed_at" @click="toggleException(job.id)" class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs">
-                          <i :class="expandedExceptions[job.id] ? 'fas fa-chevron-up' : 'fas fa-chevron-down'" class="mr-1"></i>
-                          {{ expandedExceptions[job.id] ? 'Réduire' : 'Déployer' }}
+                        <button v-if="job.failed_at" @click="toggleException(job.key)" class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs">
+                          <i :class="expandedExceptions[job.key] ? 'fas fa-chevron-up' : 'fas fa-chevron-down'" class="mr-1"></i>
+                          {{ expandedExceptions[job.key] ? 'Réduire' : 'Déployer' }}
                         </button>
-                        <button v-else @click="toggleResult(job.id)" class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs">
-                          <i :class="expandedResults[job.id] ? 'fas fa-chevron-up' : 'fas fa-chevron-down'" class="mr-1"></i>
-                          {{ expandedResults[job.id] ? 'Réduire' : 'Déployer' }}
+                        <button v-else @click="toggleResult(job.key)" class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-xs">
+                          <i :class="expandedResults[job.key] ? 'fas fa-chevron-up' : 'fas fa-chevron-down'" class="mr-1"></i>
+                          {{ expandedResults[job.key] ? 'Réduire' : 'Déployer' }}
                         </button>
                       </div>
                       <div v-if="job.failed_at" class="text-red-600 dark:text-red-400">
-                        <div v-if="!expandedExceptions[job.id]" class="text-xs">
+                        <div v-if="!expandedExceptions[job.key]" class="text-xs">
                           {{ truncateException(job.exception) }}
                         </div>
                         <div v-else class="text-xs">
@@ -131,7 +131,7 @@
                         </div>
                       </div>
                       <div v-else class="text-green-600 dark:text-green-400">
-                        <div v-if="!expandedResults[job.id]" class="text-xs">
+                        <div v-if="!expandedResults[job.key]" class="text-xs">
                           {{ truncateResult(job.result) }}
                         </div>
                         <div v-else class="text-xs">
@@ -176,7 +176,11 @@ export default {
   },
   computed: {
     recentJobs() {
-      return [...this.failedJobs, ...this.successfulJobs]
+      // Each table has its own ids
+      return [
+        ...this.failedJobs.map(job => ({ ...job, key: `failed-${job.id}` })),
+        ...this.successfulJobs.map(job => ({ ...job, key: `successful-${job.id}` })),
+      ]
         .sort((a, b) => {
           const dateA = a.failed_at || a.finished_at
           const dateB = b.failed_at || b.finished_at
@@ -257,22 +261,22 @@ export default {
       if (!exception) return ''
       return exception.length > 100 ? exception.substring(0, 100) + '...' : exception
     },
-    togglePayload(id) {
+    togglePayload(key) {
       this.expandedPayloads = {
         ...this.expandedPayloads,
-        [id]: !this.expandedPayloads[id]
+        [key]: !this.expandedPayloads[key]
       }
     },
-    toggleResult(id) {
+    toggleResult(key) {
       this.expandedResults = {
         ...this.expandedResults,
-        [id]: !this.expandedResults[id]
+        [key]: !this.expandedResults[key]
       }
     },
-    toggleException(id) {
+    toggleException(key) {
       this.expandedExceptions = {
         ...this.expandedExceptions,
-        [id]: !this.expandedExceptions[id]
+        [key]: !this.expandedExceptions[key]
       }
     },
     formatDate(date) {

@@ -9,6 +9,7 @@ use App\Models\Dish;
 use App\Models\DishCategory;
 use App\Models\FailedJob;
 use App\Models\Information;
+use App\Models\SuccessfulJob;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\TenantRolesAndPermissionsService;
@@ -215,6 +216,23 @@ class AdminTest extends DuskTestCase
                 ->click('tr.bg-red-50 .space-y-4 > div:nth-child(2) button')
                 ->waitForText('fin de la trace')
                 ->assertSee('ERROR: Exception lors de la récupération');
+        });
+    }
+
+    public function test_two_jobs_with_the_same_id_unfold_apart(): void
+    {
+        $job = ['id' => 1, 'connection' => 'database', 'queue' => 'default', 'payload' => json_encode(['displayName' => 'App\\Jobs\\UpdateMenusFromApiJob', 'fin' => str_repeat('.', 100).'fin du payload'])];
+        FailedJob::forceCreate([...$job, 'uuid' => (string) Str::uuid(), 'exception' => 'boom', 'failed_at' => now()]);
+        SuccessfulJob::forceCreate([...$job, 'uuid' => (string) Str::uuid(), 'result' => json_encode([['date' => now()->toIso8601String(), 'level' => 'info', 'message' => 'Menus importés', 'data' => []]]), 'finished_at' => now()]);
+
+        $this->browse(function (Browser $browser) {
+            $this->signIn($browser, $this->admin)
+                ->visit('/admin/jobs')
+                ->waitFor('tr.bg-green-50')
+                ->assertSeeIn('tr.bg-green-50', 'Menus importés')
+                ->click('tr.bg-red-50 .space-y-4 > div:nth-child(1) button')
+                ->waitForTextIn('tr.bg-red-50', 'fin du payload')
+                ->assertDontSeeIn('tr.bg-green-50', 'fin du payload');
         });
     }
 
