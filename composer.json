@@ -6,7 +6,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.5",
-        "guzzlehttp/guzzle": "^7.9",
+        "guzzlehttp/guzzle": "^8.9",
         "laravel/framework": "^13.0",
         "laravel/mcp": "^1.2.1",
         "laravel/reverb": "^1.0",
