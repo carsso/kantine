@@ -20,7 +20,7 @@
     },
     "require-dev": {
         "fakerphp/faker": "^1.24",
-        "laravel-lang/common": "^6.4",
+        "laravel-lang/common": "^20.6",
         "laravel/boost": "^2.4.1",
         "laravel/dusk": "^8.9",
         "laravel/pint": "^1.20",
