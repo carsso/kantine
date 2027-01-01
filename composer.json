@@ -15,7 +15,7 @@
         "laravel/ui": "^4.6",
         "smalot/pdfparser": "^2.11",
         "spatie/laravel-permission": "^8.0",
-        "spatie/laravel-sluggable": "^4.0",
+        "spatie/laravel-sluggable": "^6.0",
         "symfony/process": "^8.0"
     },
     "require-dev": {
